@@ -1,0 +1,135 @@
+version: "3"
+
+tasks:
+
+  default:
+    desc: Show available tasks
+    cmds:
+      - task --list
+
+  # ── Terraform ──────────────────────────────────────────────────
+
+  terraform-init:
+    desc: Initialize Terraform
+    dir: terraform
+    cmds:
+      - terraform init
+
+  terraform-plan:
+    desc: Plan Terraform provisioning
+    dir: terraform
+    cmds:
+      - terraform plan
+
+  terraform-apply:
+    desc: Provision Ollama container with Terraform
+    dir: terraform
+    cmds:
+      - task: terraform-init
+      - terraform apply -auto-approve
+
+  terraform-destroy:
+    desc: Tear down Ollama container
+    dir: terraform
+    cmds:
+      - terraform destroy -auto-approve
+
+  terraform-fmt:
+    desc: Format Terraform files
+    dir: terraform
+    cmds:
+      - terraform fmt
+
+  # ── Rust API ───────────────────────────────────────────────────
+
+  build-api:
+    desc: Build the Rust API server (release)
+    dir: api
+    cmds:
+      - cargo build --release
+
+  run-api:
+    desc: Run the Rust API server
+    dir: api
+    cmds:
+      - cargo run
+
+  check-api:
+    desc: Check Rust code compiles
+    dir: api
+    cmds:
+      - cargo check
+
+  fmt-api:
+    desc: Format Rust code
+    dir: api
+    cmds:
+      - cargo fmt
+
+  # ── Ollama Direct (port 11434) ─────────────────────────────────
+
+  pull-model:
+    desc: Pull a model into Ollama
+    cmds:
+      - "curl -s http://localhost:11434/api/pull -d '{\"name\": \"llama3.2:1b\"}' | jq ."
+
+  list-models:
+    desc: List available models
+    cmds:
+      - curl -s http://localhost:11434/api/tags | jq .
+
+  generate-direct:
+    desc: Generate a completion directly via Ollama
+    cmds:
+      - "curl -s http://localhost:11434/api/generate -d '{\"model\": \"llama3.2:1b\", \"prompt\": \"Why is the sky blue?\", \"stream\": false}' | jq ."
+
+  chat-direct:
+    desc: Chat directly via Ollama
+    cmds:
+      - "curl -s http://localhost:11434/api/chat -d '{\"model\": \"llama3.2:1b\", \"messages\": [{\"role\": \"user\", \"content\": \"Hello, who are you?\"}], \"stream\": false}' | jq ."
+
+  delete-model:
+    desc: Delete a model
+    cmds:
+      - "curl -s -X DELETE http://localhost:11434/api/delete -d '{\"name\": \"llama3.2:1b\"}' | jq ."
+
+  # ── Rust API (port 38080) ──────────────────────────────────────
+
+  api-health:
+    desc: Check Rust API health
+    cmds:
+      - curl -s http://localhost:38080/health
+
+  api-list-models:
+    desc: List models via Rust API
+    cmds:
+      - curl -s http://localhost:38080/api/tags | jq .
+
+  api-generate:
+    desc: Generate a completion via Rust API
+    cmds:
+      - "curl -s http://localhost:38080/api/generate -H 'Content-Type: application/json' -d '{\"model\": \"llama3.2:1b\", \"prompt\": \"What is rust?\", \"stream\": false}' | jq ."
+
+  api-chat:
+    desc: Chat via Rust API
+    cmds:
+      - "curl -s http://localhost:38080/api/chat -H 'Content-Type: application/json' -d '{\"model\": \"llama3.2:1b\", \"messages\": [{\"role\": \"user\", \"content\": \"Tell me a joke about programming\"}]}' | jq ."
+
+  api-pull:
+    desc: Pull a model via Rust API
+    cmds:
+      - "curl -s http://localhost:38080/api/pull -H 'Content-Type: application/json' -d '{\"name\": \"llama3.2:1b\"}' | jq ."
+
+  # ── Setup ──────────────────────────────────────────────────────
+
+  setup-all:
+    desc: Full provisioning — Ollama container + Rust API build
+    cmds:
+      - task: terraform-apply
+      - task: build-api
+      - echo "Run 'task run-api' to start the API server"
+
+  docker-logs:
+    desc: Tail Ollama container logs
+    cmds:
+      - docker logs -f ollama-server
