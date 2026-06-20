@@ -6,6 +6,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use std::time::Instant;
 use tower_http::cors::CorsLayer;
 use tracing_subscriber::EnvFilter;
 
@@ -26,6 +27,14 @@ struct GenerateRequest {
 struct GenerateResponse {
     response: String,
     model: String,
+    metadata: ResponseMetadata,
+}
+
+#[derive(Serialize)]
+struct ResponseMetadata {
+    duration_ms: u64,
+    prompt_tokens: u32,
+    completion_tokens: u32,
 }
 
 #[derive(Deserialize)]
@@ -45,18 +54,27 @@ struct ChatMessage {
 struct ChatResponse {
     message: ChatMessage,
     model: String,
+    metadata: ResponseMetadata,
 }
 
 #[derive(Deserialize)]
 struct OllamaGenerateResponse {
     response: String,
     done: bool,
+    prompt_eval_count: Option<u32>,
+    eval_count: Option<u32>,
+    eval_duration: Option<u64>,
+    total_duration: Option<u64>,
 }
 
 #[derive(Deserialize)]
 struct OllamaChatResponse {
     message: OllamaChatMessage,
     done: bool,
+    prompt_eval_count: Option<u32>,
+    eval_count: Option<u32>,
+    eval_duration: Option<u64>,
+    total_duration: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -123,6 +141,8 @@ async fn generate(
     State(state): State<Arc<AppState>>,
     Json(req): Json<GenerateRequest>,
 ) -> Result<Json<GenerateResponse>, StatusCode> {
+    let start = Instant::now();
+
     let body = serde_json::json!({
         "model": req.model,
         "prompt": req.prompt,
@@ -142,9 +162,16 @@ async fn generate(
         .await
         .map_err(|_| StatusCode::BAD_GATEWAY)?;
 
+    let duration_ms = start.elapsed().as_millis() as u64;
+
     Ok(Json(GenerateResponse {
         response: ollama_resp.response,
         model: req.model,
+        metadata: ResponseMetadata {
+            duration_ms,
+            prompt_tokens: ollama_resp.prompt_eval_count.unwrap_or(0),
+            completion_tokens: ollama_resp.eval_count.unwrap_or(0),
+        },
     }))
 }
 
@@ -152,6 +179,8 @@ async fn chat(
     State(state): State<Arc<AppState>>,
     Json(req): Json<ChatRequest>,
 ) -> Result<Json<ChatResponse>, StatusCode> {
+    let start = Instant::now();
+
     let body = serde_json::json!({
         "model": req.model,
         "messages": req.messages,
@@ -171,12 +200,19 @@ async fn chat(
         .await
         .map_err(|_| StatusCode::BAD_GATEWAY)?;
 
+    let duration_ms = start.elapsed().as_millis() as u64;
+
     Ok(Json(ChatResponse {
         message: ChatMessage {
             role: ollama_resp.message.role,
             content: ollama_resp.message.content,
         },
         model: req.model,
+        metadata: ResponseMetadata {
+            duration_ms,
+            prompt_tokens: ollama_resp.prompt_eval_count.unwrap_or(0),
+            completion_tokens: ollama_resp.eval_count.unwrap_or(0),
+        },
     }))
 }
 
